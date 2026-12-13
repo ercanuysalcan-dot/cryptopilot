@@ -26,6 +26,8 @@
     const def = C.defaultState();
     if (!state || !state.settings) state = def;
     else { state.settings = Object.assign({}, def.settings, state.settings); for (const k in def) if (state[k] == null) state[k] = def[k]; }
+    // yeni eklenen coinleri mevcut verilere ekle (kayıtlı işlemler korunur)
+    for (const c of C.DEFAULT_COINS) if (!state.coins.some(x => x.sym === c.sym)) state.coins.push(Object.assign({}, c));
   }
   function save() {
     if (state.prices && state.prices.ts) snapshot();
@@ -49,6 +51,7 @@
       } finally { clearTimeout(to); }
     },
     async markets() {
+      if (window.CP_PREVIEW) return previewData();
       const ids = state.coins.map(c => c.cg).join(',');
       const q = '/coins/markets?ids=' + ids + '&price_change_percentage=24h,7d,30d&per_page=50&sparkline=false&vs_currency=';
       const [usd, tr] = await Promise.all([this.get(q + 'usd'), this.get(q + 'try')]);
@@ -62,6 +65,7 @@
     async history(cg) {
       const c = charts[cg];
       if (c && Date.now() - c.ts < 6 * 3600e3) return c.prices;
+      if (window.CP_PREVIEW) { const p = []; let v = 100; for (let k = 0; k < 91; k++) { v *= 1 + Math.sin(k * 1.7) * 0.03; p.push(v); } charts[cg] = { ts: Date.now(), prices: p }; return p; }
       const j = await this.get('/coins/' + cg + '/market_chart?vs_currency=usd&days=90&interval=daily');
       const prices = (j.prices || []).map(p => p[1]);
       charts[cg] = { ts: Date.now(), prices };
@@ -69,6 +73,15 @@
       return prices;
     }
   };
+  /* Önizleme (test) modu: dış bağlantı engelli ortamlarda ÖRNEK fiyatlar */
+  function previewData() {
+    const base = { bitcoin: [100000, 19.9e6, 21e6], ethereum: [3500, 120e6, null], solana: [200, 520e6, null], chainlink: [20, 650e6, 1e9], aave: [300, 15e6, 16e6], 'avalanche-2': [35, 420e6, 720e6], sui: [4, 3.4e9, 10e9], ripple: [2, 59e9, 100e9], eigenlayer: [1.5, 300e6, null], helium: [3, 180e6, 223e6] };
+    const usdTry = 43, data = {}; let i = 0;
+    for (const id in base) { const [u, circ, max] = base[id]; i++;
+      data[id] = { usd: u, try: u * usdTry, mcapUsd: u * circ, mcapTry: u * circ * usdTry, rank: i, circ, total: max || circ * 1.05, max, volUsd: u * circ * 0.03, volTry: u * circ * 0.03 * usdTry,
+        ch24: [1.2, -0.8, 2.5, -1.4, 0.6, -2.1, 11.3, 0.4, -3.2, 1.8][i - 1], ch7: [3, -2, 6, 1, -4, 2, 15, 1, -6, 4][i - 1], ch30: [8, -5, 12, -3, 9, -7, 20, 2, -10, 6][i - 1], fdvUsd: u * (max || circ * 1.05), ath: u * 1.3, updated: new Date().toISOString() }; }
+    return data;
+  }
   let loading = false, lastError = '';
   async function refreshPrices(silent) {
     if (loading) return; loading = true; renderTop();
@@ -577,7 +590,8 @@
   function render() {
     const parts = (location.hash.replace(/^#\/?/, '') || 'panel').split('/');
     const r = routes[parts[0]] ? parts[0] : 'panel';
-    $('#view').innerHTML = `<div class="view">${routes[r](parts[1] ? decodeURIComponent(parts[1]) : undefined)}</div>`;
+    const pv = window.CP_PREVIEW ? '<div class="notice warn"><div>🧪</div><div class="t2"><b>Test sürümü.</b> Fiyatlar ÖRNEK verilerdir, gerçek değildir. Excel, PDF, yedek ve bildirimler burada çalışmaz; GitHub Pages sürümünde çalışır. Girdiğin veriler kalıcı olmayabilir.</div></div>' : '';
+    $('#view').innerHTML = pv + `<div class="view">${routes[r](parts[1] ? decodeURIComponent(parts[1]) : undefined)}</div>`;
     const tab = { coin: 'panel', coinler: 'diger', grafikler: 'diger', risk: 'diger', uyarilar: 'diger', rapor: 'diger', ayarlar: 'diger' }[r] || r;
     document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.r === tab));
     $('#fab').style.display = (r === 'panel' || r === 'islemler') ? '' : 'none';
