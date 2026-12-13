@@ -12,7 +12,8 @@
     { sym: 'SUI', cg: 'sui', name: 'Sui', color: '#4DA2FF' },
     { sym: 'XRP', cg: 'ripple', name: 'XRP', color: '#8FA3B8' },
     { sym: 'EIGEN', cg: 'eigenlayer', name: 'EigenLayer', color: '#7B61FF' },
-    { sym: 'HNT', cg: 'helium', name: 'Helium', color: '#474DFF' }
+    { sym: 'HNT', cg: 'helium', name: 'Helium', color: '#474DFF' },
+    { sym: 'NEAR', cg: 'near', name: 'NEAR Protocol', color: '#00C08B' }
   ];
 
   const EPS = 1e-12;
