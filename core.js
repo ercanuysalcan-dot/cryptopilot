@@ -13,8 +13,15 @@
     { sym: 'XRP', cg: 'ripple', name: 'XRP', color: '#8FA3B8' },
     { sym: 'EIGEN', cg: 'eigenlayer', name: 'EigenLayer', color: '#7B61FF' },
     { sym: 'HNT', cg: 'helium', name: 'Helium', color: '#474DFF' },
-    { sym: 'NEAR', cg: 'near', name: 'NEAR Protocol', color: '#00C08B' }
+    { sym: 'NEAR', cg: 'near', name: 'NEAR Protocol', color: '#00C08B' },
+    { sym: 'ONDO', cg: 'ondo-finance', name: 'Ondo', color: '#2F6BFF' },
+    { sym: 'HYPE', cg: 'hyperliquid', name: 'Hyperliquid', color: '#3ED6B5' }
   ];
+  /* Bilinen kilit açılımları (kaynak: DefiLlama, Tokenomist; Aralık 2026) */
+  const DEFAULT_UNLOCKS = {
+    ONDO: [{ date: '2027-01-17', desc: '1,71 milyar ONDO (~dolaşımın %35\'i) — ekosistem, geliştirme, özel satış. Kaynak: DefiLlama' }],
+    HYPE: [{ date: '2027-01-06', desc: 'Aylık ekip dağıtımı (her ayın 6\'sı, 2027 boyunca sürüyor)' }]
+  };
 
   const EPS = 1e-12;
 
@@ -37,14 +44,19 @@
       version: 1,
       settings: {
         startCapital: 10000, monthly: 3000, months: 60, startMonth: start,
-        bigMovePct: 10, concentrationPct: 40, reminderDay: 1, cgKey: ''
+        bigMovePct: 10, concentrationPct: 40, reminderDay: 1, cgKey: '',
+        allocation: { ETH: 1350, SOL: 450, LINK: 360, AAVE: 240, AVAX: 150, SUI: 150, CASH: 300 }
       },
       coins: DEFAULT_COINS.map(c => Object.assign({}, c)),
-      txs: [], contributions: [], alerts: [], riskNotes: {}, snapshots: [],
+      txs: [], contributions: [], alerts: [], riskNotes: seedNotes({}, Object.keys(DEFAULT_UNLOCKS)), snapshots: [],
       prices: { ts: 0, data: {} }, seenNotices: {}
     };
   }
 
+  function seedNotes(notes, syms) {
+    for (const s of syms) if (DEFAULT_UNLOCKS[s]) { const n = notes[s] = notes[s] || {}; n.unlocks = n.unlocks || []; for (const u of DEFAULT_UNLOCKS[s]) if (!n.unlocks.some(x => x.date === u.date)) n.unlocks.push(Object.assign({}, u)); }
+    return notes;
+  }
   function sortTxs(txs) {
     return txs.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.seq || 0) - (b.seq || 0)));
   }
@@ -114,6 +126,8 @@
     });
     const cash = cashReserve(state);
     const invested = totalInvested(state.contributions);
+    const priorSum = totalInvested(state.contributions.filter(x => x.kind === 'prior' || x.kind === 'extra'));
+    const planInvested = invested - priorSum; // plan dışı önceki yatırımlar hedefe sayılmaz
     const total = coinValue + cash;
     const s = state.settings;
     const target = s.startCapital + s.monthly * s.months;
@@ -122,7 +136,7 @@
       rows, errors, cash, invested, coinValue, costBasis, realized, total,
       unrealized: coinValue - rows.reduce((a, r) => a + (r.value != null ? r.cost : 0), 0),
       pnl: total - invested, pnlPct: invested > 0 ? (total - invested) / invested * 100 : 0,
-      target, progress: target > 0 ? invested / target * 100 : 0, missingPrice
+      target, progress: target > 0 ? planInvested / target * 100 : 0, missingPrice, priorSum, planInvested
     };
   }
 
@@ -156,6 +170,17 @@
         amount: slice.reduce((a, b) => a + b.amount, 0), target: slice.length * s.monthly });
     }
     return { months, years, initialSum };
+  }
+
+  /* Aylık dağılım planı: bu ay coin başına hedef / alınan / kalan */
+  function allocationStatus(state, ymStr) {
+    const al = state.settings.allocation || {};
+    const bought = {};
+    for (const t of state.txs) if (t.type === 'buy' && ym(t.date) === ymStr) bought[t.coin] = (bought[t.coin] || 0) + (+t.total) + (+t.fee || 0);
+    const rows = Object.keys(al).filter(k => k !== 'CASH' && al[k] > 0).map(sym => ({ sym, target: +al[sym], bought: bought[sym] || 0, left: Math.max(0, al[sym] - (bought[sym] || 0)) }));
+    for (const sym in bought) if (!al[sym]) rows.push({ sym, target: 0, bought: bought[sym], left: 0, extra: true });
+    const coinTarget = rows.reduce((a, r) => a + r.target, 0), cashTarget = +al.CASH || 0;
+    return { rows, coinTarget, cashTarget, total: coinTarget + cashTarget, bought: rows.reduce((a, r) => a + r.bought, 0) };
   }
 
   /* Coin bazında ay sonu birikim ve ortalama maliyet gelişimi */
@@ -279,7 +304,7 @@
     return (v > 0 ? '+' : '') + v.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + '%';
   }
 
-  const Core = { DEFAULT_COINS, defaultState, computeHoldings, cashReserve, totalInvested, summary, plan, evolution,
+  const Core = { DEFAULT_COINS, seedNotes, defaultState, allocationStatus, computeHoldings, cashReserve, totalInvested, summary, plan, evolution,
     scenario, volatility, notices, addMonths, monthIndex, ym, sortTxs, priceOf, fmtTL, fmtUSD, fmtNum, fmtBig, fmtPct };
   if (typeof module !== 'undefined' && module.exports) module.exports = Core; else root.Core = Core;
 })(typeof window !== 'undefined' ? window : this);

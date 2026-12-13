@@ -27,7 +27,9 @@
     if (!state || !state.settings) state = def;
     else { state.settings = Object.assign({}, def.settings, state.settings); for (const k in def) if (state[k] == null) state[k] = def[k]; }
     // yeni eklenen coinleri mevcut verilere ekle (kayıtlı işlemler korunur)
-    for (const c of C.DEFAULT_COINS) if (!state.coins.some(x => x.sym === c.sym)) state.coins.push(Object.assign({}, c));
+    const added = [];
+    for (const c of C.DEFAULT_COINS) if (!state.coins.some(x => x.sym === c.sym)) { state.coins.push(Object.assign({}, c)); added.push(c.sym); }
+    if (added.length) C.seedNotes(state.riskNotes, added);
   }
   function save() {
     if (state.prices && state.prices.ts) snapshot();
@@ -221,7 +223,7 @@
     let h = `<div class="card hero"><div class="lbl">Toplam portföy değeri</div><div class="big">${fmtTL(s.total)}</div>
       <div class="btns" style="gap:6px"><span class="chip ${cls(s.pnl)}">${s.pnl >= 0 ? '▲' : '▼'} ${fmtTL(s.pnl)} (${fmtPct(s.pnlPct)})</span>${staleChip()}</div>
       ${s.missingPrice.length ? `<div class="small" style="color:var(--warn);margin-top:6px">Fiyatı olmayan: ${s.missingPrice.join(', ')} — değere dahil değil.</div>` : ''}
-      <div style="margin-top:12px" class="small muted">5 yıllık ana para hedefi: ${fmtTL(s.invested)} / ${fmtTL(s.target)}</div>
+      <div style="margin-top:12px" class="small muted">5 yıllık ana para hedefi: ${fmtTL(s.planInvested)} / ${fmtTL(s.target)}</div>
       <div class="progress"><i style="width:${Math.min(100, s.progress)}%"></i></div><div class="small"><b class="gold">%${s.progress.toFixed(1)}</b> <span class="muted">tamamlandı</span></div></div>`;
     if (!hasData) h += `<div class="card"><h3>Hoş geldin 👋</h3><p class="muted small">Başlamak için:</p>
       <div class="btns"><button class="btn gold" onclick="CP.addInitial()">1) Başlangıç sermayesini kaydet (${fmtTL(st.startCapital)})</button>
@@ -234,7 +236,7 @@
       <div class="stat"><div class="k">Gerçekleşmiş K/Z</div><div class="v ${cls(s.realized)}">${fmtTL(s.realized)}</div></div>
       <div class="stat"><div class="k">Bu ayın hedefi</div><div class="v">${cur ? fmtTL(cur.amount) + ' / ' + fmtTL(st.monthly) : fmtTL(st.monthly)}</div></div>
       <div class="stat"><div class="k">Coin değeri</div><div class="v">${fmtTL(s.coinValue)}</div></div></div>`;
-    if (s.cash < -0.01) h += `<div class="notice bad"><div>💸</div><div class="t2">Nakit rezervi eksi görünüyor: alımlar kaydedilen katkılardan fazla. Plan sayfasından katkı ekleyin.</div></div>`;
+    if (s.cash < -0.01) h += `<div class="notice bad"><div>💸</div><div><div class="t2">Nakit rezervi eksi görünüyor: alımlar kaydedilen katkılardan fazla. Plandan önce aldığın coinler varsa plan dışı önceki yatırım olarak kaydet.</div><button class="btn sm gold" style="margin-top:8px" onclick="CP.addPrior()">Önceki yatırım olarak kaydet (${fmtTL(-s.cash)})</button></div></div>`;
     if (s.errors.length) h += `<div class="notice bad"><div>❗</div><div class="t2">${s.errors.map(e => esc(e.msg)).join('<br>')}</div></div>`;
     h += `<h2>Varlıklar</h2><div class="card">` + s.rows.map(r => { const c = state.coins.find(x => x.sym === r.sym);
       return `<div class="row" onclick="location.hash='#/coin/${r.sym}'">${coinIcon(c)}<div class="grow"><div class="t1">${r.sym} <span class="muted small">${fmtNum(r.qty, 8)}</span></div>
@@ -301,13 +303,22 @@
   routes.plan = () => {
     const st = state.settings; const curYm = today().slice(0, 7); const p = C.plan(state, curYm); const s = C.summary(state);
     const lbl = { tam: 'Tamam', eksik: 'Eksik', yapilmadi: 'Yapılmadı', kayitsiz: 'Kayıt yok', 'bu-ay': 'Bu ay', gelecek: 'Gelecek' };
-    let h = `<h2>60 aylık yatırım planı</h2><div class="card hero"><div class="lbl">Toplam yatırılan ana para</div><div class="big">${fmtTL(s.invested)}</div>
+    let h = `<h2>60 aylık yatırım planı</h2><div class="card hero"><div class="lbl">Plana yatırılan ana para</div><div class="big">${fmtTL(s.planInvested)}</div>
       <div class="small muted">Hedef ${fmtTL(s.target)} · ${st.months} ay × ${fmtTL(st.monthly)} + ${fmtTL(st.startCapital)} başlangıç</div><div class="progress"><i style="width:${Math.min(100, s.progress)}%"></i></div>
       <div class="small"><b class="gold">%${s.progress.toFixed(1)}</b> · Başlangıç: ${st.startMonth}</div></div>
       <div class="btns" style="margin-bottom:12px"><button class="btn gold" onclick="CP.contribForm()">+ Katkı ekle</button><button class="btn" onclick="CP.skipMonth()">Bu ay yatırım yapmadım</button></div>
-      <div class="card"><div class="kv"><span>Başlangıç sermayesi</span><b>${p.initialSum ? fmtTL(p.initialSum) + ' ✓' : `<button class="btn sm gold" onclick="CP.addInitial()">Kaydet</button>`}</b></div></div>`;
+      <div class="card"><div class="kv"><span>Başlangıç sermayesi</span><b>${p.initialSum ? fmtTL(p.initialSum) + ' ✓' : `<button class="btn sm gold" onclick="CP.addInitial()">Kaydet</button>`}</b></div>
+      <div class="kv"><span>Önceki + ek yatırımlar <span class="small muted">(plan dışı, hedefe sayılmaz)</span></span><b>${s.priorSum ? fmtTL(s.priorSum) : `<button class="btn sm" onclick="CP.addPrior()">Ekle</button>`}</b></div></div>`;
     h += `<div class="card"><h3>Aylar</h3><div class="months">${p.months.map(m => `<div class="mcell st-${m.status}" title="${m.month}" onclick="CP.monthDetail('${m.month}')">${m.i}</div>`).join('')}</div>
       <div class="legend">${Object.keys(lbl).map(k => `<span><span class="badge st-${k}">${lbl[k]}</span></span>`).join('')}</div></div>`;
+    const al = C.allocationStatus(state, curYm);
+    h += `<h2>Aylık dağılım planı · ${curYm}</h2><div class="card">
+      ${al.rows.map(r => { const c = state.coins.find(x => x.sym === r.sym) || { sym: r.sym, color: '#888' }; const pct = r.target ? Math.min(100, r.bought / r.target * 100) : 100;
+        return `<div style="padding:7px 0"><div class="kv" style="border:0;padding:0"><span><b>${esc(r.sym)}</b>${r.extra ? ' <span class="small muted">(plan dışı alım)</span>' : ''}</span><b>${fmtTL(r.bought)} <span class="muted small">/ ${fmtTL(r.target)}</span></b></div>
+        <div class="progress" style="height:7px;margin:5px 0 0"><i style="width:${pct}%;background:${r.bought >= r.target - 0.5 && r.target ? 'var(--good)' : c.color}"></i></div></div>`; }).join('')}
+      <div class="kv"><span>Nakit rezervine ayrılan</span><b>${fmtTL(al.cashTarget)}</b></div>
+      <div class="kv"><span>Plan toplamı</span><b class="${Math.abs(al.total - st.monthly) > 0.5 ? 'bad' : 'good'}">${fmtTL(al.total)}${Math.abs(al.total - st.monthly) > 0.5 ? ' (aylık ' + fmtTL(st.monthly) + ' ile uyuşmuyor)' : ' ✓'}</b></div>
+      <div class="btns" style="margin-top:10px"><button class="btn gold" onclick="CP.monthBuyForm()">Bu ayın alımlarını gir</button><button class="btn" onclick="CP.allocForm()">Dağılımı düzenle</button></div></div>`;
     h += `<h2>Yıllık toplamlar</h2><div class="card"><table class="t"><tr><th>Yıl</th><th>Dönem</th><th>Yatırılan</th><th>Hedef</th></tr>${p.years.map(y => `<tr><td>${y.year}. yıl</td><td>${y.from}→${y.to}</td><td>${fmtTL(y.amount)}</td><td>${fmtTL(y.target)}</td></tr>`).join('')}</table></div>`;
     h += `<h2>Aylık katkılar</h2><div class="card">${barChart(p.months.filter(m => m.status !== 'gelecek' || m.amount).map(m => ({ l: m.month.slice(2), v: m.amount, t: m.target, c: m.amount >= m.target ? '#2dd4bf' : '#fbbf24' })))}<div class="small muted">Altın çizgi: aylık hedef</div></div>`;
     h += `<h2>5 yıllık ilerleme</h2><div class="card">${lineChart([
@@ -315,7 +326,7 @@
       { name: 'Gerçekleşen', color: '#2dd4bf', fill: 1, pts: p.months.map(m => ({ x: m.month.slice(2), y: m.status === 'gelecek' ? null : m.cum })) }])}</div>`;
     h += `<h2>Coin bazında birikim</h2><div class="card">${s.rows.map(r => `<div class="kv"><span>${r.sym}</span><b>${fmtNum(r.qty)} <span class="muted small">· ort. ${r.qty > 0 ? fmtTL(r.avg) : '—'}</span></b></div>`).join('')}</div>`;
     const contribs = state.contributions.slice().sort((a, b) => (b.month || '') < (a.month || '') ? -1 : 1);
-    h += `<h2>Katkı kayıtları</h2><div class="card">${contribs.length ? contribs.map(c => `<div class="row" onclick="CP.contribForm('${c.id}')"><div class="grow"><div class="t1">${c.kind === 'initial' ? 'Başlangıç sermayesi' : c.month}${c.skipped ? ' <span class="badge st-yapilmadi">Yatırım yok</span>' : ''}</div><div class="t2">${c.date || ''}${c.note ? ' · ' + esc(c.note) : ''}</div></div><div class="r t1">${fmtTL(c.amount)}</div></div>`).join('') : '<div class="empty small">Katkı kaydı yok.</div>'}</div>`;
+    h += `<h2>Katkı kayıtları</h2><div class="card">${contribs.length ? contribs.map(c => `<div class="row" onclick="${c.linkTx ? `CP.txForm('${c.linkTx}')` : `CP.contribForm('${c.id}')`}"><div class="grow"><div class="t1">${c.kind === 'initial' ? 'Başlangıç sermayesi' : c.kind === 'prior' ? 'Önceki yatırım (plan dışı)' : c.kind === 'extra' ? 'Ek yatırım (plan dışı)' : c.month}${c.skipped ? ' <span class="badge st-yapilmadi">Yatırım yok</span>' : ''}</div><div class="t2">${c.date || ''}${c.note ? ' · ' + esc(c.note) : ''}</div></div><div class="r t1">${fmtTL(c.amount)}</div></div>`).join('') : '<div class="empty small">Katkı kaydı yok.</div>'}</div>`;
     return h;
   };
 
@@ -433,18 +444,23 @@
       <label>TL tutarı (otomatik hesaplanır, değiştirilebilir)</label><input id="fTotal" inputmode="decimal" value="${t.total}" placeholder="0,00">
       <label>Komisyon (₺)</label><input id="fFee" inputmode="decimal" value="${t.fee || ''}" placeholder="0">
       <label>Not</label><input id="fNote" value="${esc(t.note || '')}" placeholder="Örn. Binance TR, aylık alım">
+      <label id="fExtraWrap" style="display:flex;gap:8px;align-items:center;color:var(--text);margin-top:12px"><input type="checkbox" id="fExtra" style="width:20px;height:20px;flex:none"> Bu alımı plan dışı ek parayla yaptım <span class="small muted">(nakitten düşmez, hedefe sayılmaz)</span></label>
       <div id="fErr" class="bad small" style="margin-top:8px"></div>
       <div class="btns" style="margin-top:14px">${id ? '<button class="btn danger" id="fDel">Sil</button>' : ''}<button class="btn gold" id="fSave" style="flex:1">Kaydet</button></div>`, (el, close) => {
       const q = s => el.querySelector(s);
       const seg = () => el.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.t === tp));
       const have = () => { const others = state.txs.filter(x => x.id !== id); const h = C.computeHoldings(others, state.coins).holdings[q('#fCoin').value]; q('#fHave').textContent = '(elde: ' + fmtNum(h ? h.qty : 0) + ')'; return h ? h.qty : 0; };
-      el.querySelectorAll('.seg button').forEach(b => b.onclick = () => { tp = b.dataset.t; seg(); });
-      seg(); have(); q('#fCoin').onchange = have;
+      const linked = id ? state.contributions.find(x => x.linkTx === id) : null;
+      const inPlan = sym => !!((state.settings.allocation || {})[sym] > 0);
+      const extraUi = (auto) => { q('#fExtraWrap').style.display = tp === 'buy' ? 'flex' : 'none'; if (auto) q('#fExtra').checked = !inPlan(q('#fCoin').value); };
+      el.querySelectorAll('.seg button').forEach(b => b.onclick = () => { tp = b.dataset.t; seg(); extraUi(false); });
+      seg(); have(); q('#fCoin').onchange = () => { have(); extraUi(true); };
+      extraUi(!id); if (id) q('#fExtra').checked = !!linked;
       const calc = () => { const a = parseNum(q('#fQty').value), p = parseNum(q('#fPrice').value); if (a > 0 && p > 0) q('#fTotal').value = +(a * p).toFixed(2); };
       q('#fQty').oninput = calc; q('#fPrice').oninput = calc;
       q('#fTotal').oninput = () => { const a = parseNum(q('#fQty').value), tt = parseNum(q('#fTotal').value); if (a > 0 && tt > 0) q('#fPrice').value = +(tt / a).toPrecision(10); };
       q('#fNow').onclick = e => { e.preventDefault(); const p = C.priceOf(state, q('#fCoin').value, 'try'); if (p == null) return toast('Kayıtlı fiyat yok'); q('#fPrice').value = p; calc(); };
-      if (id) q('#fDel').onclick = () => confirmBox('Bu işlem silinecek.', () => { state.txs = state.txs.filter(x => x.id !== id); save(); close(); render(); toast('İşlem silindi'); });
+      if (id) q('#fDel').onclick = () => confirmBox('Bu işlem silinecek.', () => { state.txs = state.txs.filter(x => x.id !== id); state.contributions = state.contributions.filter(x => x.linkTx !== id); save(); close(); render(); toast('İşlem silindi'); });
       q('#fSave').onclick = () => {
         const qty = parseNum(q('#fQty').value), price = parseNum(q('#fPrice').value), total = parseNum(q('#fTotal').value), fee = parseNum(q('#fFee').value) || 0;
         const err = m => { q('#fErr').textContent = m; };
@@ -456,19 +472,22 @@
         const test = state.txs.filter(x => x.id !== rec.id).concat([rec]);
         const errs = C.computeHoldings(test, state.coins).errors;
         if (errs.length) return err('Satış miktarı eldeki bakiyeyi aşıyor: ' + errs[0].msg);
-        state.txs = test; save(); close(); render(); toast(id ? 'İşlem güncellendi' : 'İşlem eklendi');
+        state.txs = test;
+        state.contributions = state.contributions.filter(x => x.linkTx !== rec.id);
+        if (tp === 'buy' && q('#fExtra').checked) state.contributions.push({ id: uid(), kind: 'extra', amount: Math.round((rec.total + rec.fee) * 100) / 100, date, note: 'Ek alım: ' + rec.coin, linkTx: rec.id });
+        save(); close(); render(); toast(id ? 'İşlem güncellendi' : 'İşlem eklendi');
       };
     });
   };
   CP.contribForm = (id, month) => {
     const c = id ? state.contributions.find(x => x.id === id) : { month: month || today().slice(0, 7), amount: state.settings.monthly, date: today(), note: '' };
-    const initial = c.kind === 'initial';
-    modal(`<div class="hd"><h3>${initial ? 'Başlangıç sermayesi' : id ? 'Katkıyı düzenle' : 'Aylık katkı ekle'}</h3><button class="iconbtn" data-close>✕</button></div>
+    const initial = c.kind === 'initial' || c.kind === 'prior';
+    modal(`<div class="hd"><h3>${c.kind === 'initial' ? 'Başlangıç sermayesi' : c.kind === 'prior' ? 'Önceki yatırım (plan dışı)' : id ? 'Katkıyı düzenle' : 'Aylık katkı ekle'}</h3><button class="iconbtn" data-close>✕</button></div>
       ${initial ? '' : `<label>Plan ayı</label><input id="cMonth" type="month" value="${c.month}">`}
       <label>Tutar (₺)</label><input id="cAmt" inputmode="decimal" value="${c.amount}">
       <label>Tarih</label><input id="cDate" type="date" value="${c.date || today()}">
       <label>Not</label><input id="cNote" value="${esc(c.note || '')}" placeholder="Örn. maaştan">
-      <p class="small muted">Katkı nakit rezervine eklenir; coin alımı yaptıkça nakitten düşer.</p>
+      <p class="small muted">${c.kind === 'prior' ? 'Plandan önce coin almak için kullandığın para. Nakit rezervini düzeltir, toplam yatırılana eklenir ama 60 aylık hedefe sayılmaz.' : 'Katkı nakit rezervine eklenir; coin alımı yaptıkça nakitten düşer.'}</p>
       <div class="btns" style="margin-top:10px">${id ? '<button class="btn danger" id="cDel">Sil</button>' : ''}<button class="btn gold" id="cSave" style="flex:1">Kaydet</button></div>`, (el, close) => {
       const q = s => el.querySelector(s);
       if (id) q('#cDel').onclick = () => confirmBox('Bu katkı kaydı silinecek.', () => { state.contributions = state.contributions.filter(x => x.id !== id); save(); close(); render(); });
@@ -485,6 +504,57 @@
     const rec = { kind: 'initial', amount: state.settings.startCapital, date: today(), note: '' };
     const tmpId = uid(); rec.id = tmpId;
     state.contributions.push(rec); save(); render(); CP.contribForm(tmpId);
+  };
+  CP.addPrior = () => {
+    const ex = state.contributions.find(c => c.kind === 'prior');
+    const gap = Math.max(0, -C.cashReserve(state));
+    if (ex) { if (gap > 0) { ex.amount = Math.round((ex.amount + gap) * 100) / 100; save(); render(); } return CP.contribForm(ex.id); }
+    const rec = { id: uid(), kind: 'prior', amount: Math.round(gap * 100) / 100, date: today(), note: 'Plandan önce alınan coinler' };
+    state.contributions.push(rec); save(); render(); CP.contribForm(rec.id);
+  };
+  CP.allocForm = () => {
+    const al = state.settings.allocation || {};
+    const keys = state.coins.map(c => c.sym).concat(['CASH']);
+    modal(`<div class="hd"><h3>Aylık dağılım (₺)</h3><button class="iconbtn" data-close>✕</button></div><p class="small muted">Her ay hangi coin'e ne kadar ayıracağını yaz. Boş/0 olanlar plana dahil edilmez.</p>
+      ${keys.map(k => `<div class="kv" style="align-items:center"><span>${k === 'CASH' ? 'Nakit rezervi' : k}</span><input data-k="${k}" inputmode="decimal" style="width:120px;padding:8px" value="${al[k] || ''}" placeholder="0"></div>`).join('')}
+      <div class="kv"><span>Toplam</span><b id="alSum"></b></div>
+      <button class="btn gold block" style="margin-top:12px" id="alOk">Kaydet</button>`, (el, close) => {
+      const ins = [...el.querySelectorAll('input[data-k]')];
+      const sum = () => { const t = ins.reduce((s, i) => s + (parseNum(i.value) || 0), 0); const b = el.querySelector('#alSum'); b.textContent = fmtTL(t) + ' / ' + fmtTL(state.settings.monthly); b.className = Math.abs(t - state.settings.monthly) > 0.5 ? 'bad' : 'good'; };
+      ins.forEach(i => i.oninput = sum); sum();
+      el.querySelector('#alOk').onclick = () => { const n = {}; ins.forEach(i => { const v = parseNum(i.value); if (v > 0) n[i.dataset.k] = v; }); state.settings.allocation = n; save(); close(); render(); toast('Dağılım kaydedildi'); };
+    });
+  };
+  CP.monthBuyForm = () => {
+    const m = today().slice(0, 7); const al = C.allocationStatus(state, m);
+    const rows = al.rows.filter(r => !r.extra && r.left > 0);
+    if (!rows.length) return toast('Bu ayın planlı alımları tamamlanmış ✓');
+    const hasContrib = state.contributions.some(c => c.kind !== 'initial' && c.kind !== 'prior' && c.month === m && c.amount > 0);
+    modal(`<div class="hd"><h3>${m} alımları</h3><button class="iconbtn" data-close>✕</button></div>
+      <p class="small muted">Tutarlar plandan gelir. Borsada gerçekleşen fiyatı/tutarı yaz; miktar otomatik hesaplanır. Almadığın coin'in işaretini kaldır.</p>
+      ${rows.map(r => { const p = C.priceOf(state, r.sym, 'try'); return `<div class="card" style="padding:10px;margin-bottom:8px" data-row="${r.sym}">
+        <div class="kv" style="border:0;padding:0 0 6px"><label style="margin:0;display:flex;gap:8px;align-items:center;color:var(--text);font-size:15px"><input type="checkbox" checked style="width:20px;height:20px"> <b>${r.sym}</b></label><span class="small muted">kalan ${fmtTL(r.left)}</span></div>
+        <div class="grid2"><div><label style="margin-top:0">TL tutarı</label><input class="mT" inputmode="decimal" value="${+r.left.toFixed(2)}"></div><div><label style="margin-top:0">Birim fiyat ₺</label><input class="mP" inputmode="decimal" value="${p != null ? p : ''}"></div></div>
+        <div class="small teal mQ" style="margin-top:6px"></div></div>`; }).join('')}
+      <label>Komisyon oranı (%, isteğe bağlı)</label><input id="mFee" inputmode="decimal" placeholder="örn. 0,1">
+      ${hasContrib ? '' : `<label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-top:12px"><input type="checkbox" id="mC" checked style="width:20px;height:20px"> Bu ayın ${fmtTL(state.settings.monthly)} katkısını da kaydet</label>`}
+      <div id="mErr" class="bad small" style="margin-top:8px"></div>
+      <button class="btn gold block" style="margin-top:12px" id="mOk">Alımları kaydet</button>`, (el, close) => {
+      const blocks = [...el.querySelectorAll('[data-row]')];
+      const upd = () => blocks.forEach(b => { const t = parseNum(b.querySelector('.mT').value), p = parseNum(b.querySelector('.mP').value); b.querySelector('.mQ').textContent = t > 0 && p > 0 ? '≈ ' + fmtNum(t / p) + ' ' + b.dataset.row : 'Fiyat girin'; });
+      blocks.forEach(b => b.querySelectorAll('input').forEach(i => i.oninput = upd)); upd();
+      el.querySelector('#mOk').onclick = () => {
+        const feePct = parseNum(el.querySelector('#mFee').value) || 0; const add = [];
+        for (const b of blocks) { if (!b.querySelector('input[type=checkbox]').checked) continue;
+          const t = parseNum(b.querySelector('.mT').value), p = parseNum(b.querySelector('.mP').value);
+          if (!(t > 0) || !(p > 0)) { el.querySelector('#mErr').textContent = b.dataset.row + ' için tutar ve fiyat girin.'; return; }
+          const fee = Math.round(t * feePct / 100 * 100) / 100;
+          add.push({ id: uid(), seq: Date.now() + add.length, coin: b.dataset.row, type: 'buy', date: today(), qty: t / p, price: p, total: t, fee, note: 'Aylık plan alımı' }); }
+        if (!add.length) { el.querySelector('#mErr').textContent = 'En az bir coin seçin.'; return; }
+        const mc = el.querySelector('#mC'); if (mc && mc.checked) state.contributions.push({ id: uid(), month: m, amount: state.settings.monthly, date: today(), note: '' });
+        state.txs = state.txs.concat(add); save(); close(); render(); toast(add.length + ' alım kaydedildi');
+      };
+    });
   };
   CP.skipMonth = (m) => {
     m = m || today().slice(0, 7);
@@ -554,7 +624,7 @@
   CP.exportXlsx = () => {
     const { s, p, txs } = reportData(); const r2 = v => v == null ? '' : Math.round(v * 100) / 100;
     const sheets = [
-      { name: 'Özet', rows: [['Kalem', 'Değer (₺)'], ['Rapor tarihi', today()], ['Toplam portföy değeri', r2(s.total)], ['Toplam yatırılan', r2(s.invested)], ['Toplam K/Z', r2(s.pnl)], ['Toplam K/Z %', r2(s.pnlPct)],
+      { name: 'Özet', rows: [['Kalem', 'Değer (₺)'], ['Rapor tarihi', today()], ['Toplam portföy değeri', r2(s.total)], ['Toplam yatırılan', r2(s.invested)], ['Plana yatırılan', r2(s.planInvested)], ['Önceki yatırım (plan dışı)', r2(s.priorSum)], ['Toplam K/Z', r2(s.pnl)], ['Toplam K/Z %', r2(s.pnlPct)],
         ['Gerçekleşmemiş K/Z', r2(s.unrealized)], ['Gerçekleşmiş K/Z', r2(s.realized)], ['Nakit rezervi', r2(s.cash)], ['5 yıllık hedef', r2(s.target)], ['Hedefe ilerleme %', r2(s.progress)],
         ['Fiyat zamanı', state.prices.ts ? new Date(state.prices.ts).toLocaleString('tr-TR') : 'yok']] },
       { name: 'Coinler', rows: [['Coin', 'Miktar', 'Ort. maliyet ₺', 'Toplam maliyet ₺', 'Güncel fiyat ₺', 'Güncel değer ₺', 'Gerçekleşmemiş K/Z ₺', 'K/Z %', 'Gerçekleşmiş K/Z ₺', 'Pay %']]
@@ -571,7 +641,7 @@
     const { s, p, txs } = reportData(); const T = (head, rows) => `<table><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
     const titles = { portfoy: 'Portföy Raporu', aylik: 'Aylık Yatırım Raporu', yillik: 'Yıllık Performans Raporu', islem: 'İşlem Geçmişi' };
     let h = `<h1>CryptoPilot — ${titles[kind]}</h1><div class="note">Oluşturma: ${new Date().toLocaleString('tr-TR')} · Fiyat verisi: ${state.prices.ts ? new Date(state.prices.ts).toLocaleString('tr-TR') : 'yok'} (CoinGecko)</div>`;
-    const ozet = T(['Kalem', 'Değer'], [['Toplam portföy değeri', fmtTL(s.total)], ['Toplam yatırılan', fmtTL(s.invested)], ['Toplam K/Z', fmtTL(s.pnl) + ' (' + fmtPct(s.pnlPct) + ')'], ['Gerçekleşmemiş K/Z', fmtTL(s.unrealized)], ['Gerçekleşmiş K/Z', fmtTL(s.realized)], ['Nakit rezervi', fmtTL(s.cash)], ['5 yıllık hedefe ilerleme', '%' + s.progress.toFixed(1) + ' (' + fmtTL(s.invested) + ' / ' + fmtTL(s.target) + ')']]);
+    const ozet = T(['Kalem', 'Değer'], [['Toplam portföy değeri', fmtTL(s.total)], ['Toplam yatırılan', fmtTL(s.invested)], ['Toplam K/Z', fmtTL(s.pnl) + ' (' + fmtPct(s.pnlPct) + ')'], ['Gerçekleşmemiş K/Z', fmtTL(s.unrealized)], ['Gerçekleşmiş K/Z', fmtTL(s.realized)], ['Nakit rezervi', fmtTL(s.cash)], ['Önceki yatırım (plan dışı)', fmtTL(s.priorSum)], ['5 yıllık hedefe ilerleme', '%' + s.progress.toFixed(1) + ' (' + fmtTL(s.planInvested) + ' / ' + fmtTL(s.target) + ')']]);
     if (kind === 'portfoy') h += '<h2>Özet</h2>' + ozet + '<h2>Varlıklar</h2>' + T(['Coin', 'Miktar', 'Ort. maliyet', 'Maliyet', 'Fiyat', 'Değer', 'K/Z', 'Pay'], s.rows.map(r => [r.sym, fmtNum(r.qty), r.qty ? fmtTL(r.avg) : '—', fmtTL(r.cost), fmtTL(r.price), fmtTL(r.value), r.unreal != null ? fmtTL(r.unreal) + ' (' + fmtPct(r.pct) + ')' : '—', '%' + r.weight.toFixed(1)]));
     if (kind === 'aylik') h += '<h2>Özet</h2>' + ozet + '<h2>60 aylık plan</h2>' + T(['#', 'Ay', 'Hedef', 'Yatırılan', 'Durum', 'Kümülatif'], p.months.map(m => [m.i, m.month, fmtTL(m.target), fmtTL(m.amount), m.status, fmtTL(m.cum) + ' / ' + fmtTL(m.cumTarget)]));
     if (kind === 'yillik') { h += '<h2>Özet</h2>' + ozet + '<h2>Yıllık yatırım</h2>' + T(['Yıl', 'Dönem', 'Yatırılan', 'Hedef', 'Gerçekleşme'], p.years.map(y => [y.year + '. yıl', y.from + ' → ' + y.to, fmtTL(y.amount), fmtTL(y.target), '%' + (y.amount / y.target * 100).toFixed(1)]));
