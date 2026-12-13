@@ -316,6 +316,7 @@
       ${al.rows.map(r => { const c = state.coins.find(x => x.sym === r.sym) || { sym: r.sym, color: '#888' }; const pct = r.target ? Math.min(100, r.bought / r.target * 100) : 100;
         return `<div style="padding:7px 0"><div class="kv" style="border:0;padding:0"><span><b>${esc(r.sym)}</b>${r.extra ? ' <span class="small muted">(plan dışı alım)</span>' : ''}</span><b>${fmtTL(r.bought)} <span class="muted small">/ ${fmtTL(r.target)}</span></b></div>
         <div class="progress" style="height:7px;margin:5px 0 0"><i style="width:${pct}%;background:${r.bought >= r.target - 0.5 && r.target ? 'var(--good)' : c.color}"></i></div></div>`; }).join('')}
+      ${Object.keys(al.extra).length ? `<div class="kv"><span>Plan dışı ek alımlar <span class="small muted">(ek parayla)</span></span><b class="teal">${Object.keys(al.extra).map(k => esc(k) + ' ' + fmtTL(al.extra[k])).join(' · ')}</b></div>` : ''}
       <div class="kv"><span>Nakit rezervine ayrılan</span><b>${fmtTL(al.cashTarget)}</b></div>
       <div class="kv"><span>Plan toplamı</span><b class="${Math.abs(al.total - st.monthly) > 0.5 ? 'bad' : 'good'}">${fmtTL(al.total)}${Math.abs(al.total - st.monthly) > 0.5 ? ' (aylık ' + fmtTL(st.monthly) + ' ile uyuşmuyor)' : ' ✓'}</b></div>
       <div class="btns" style="margin-top:10px"><button class="btn gold" onclick="CP.monthBuyForm()">Bu ayın alımlarını gir</button><button class="btn" onclick="CP.allocForm()">Dağılımı düzenle</button></div></div>`;

@@ -175,12 +175,16 @@
   /* Aylık dağılım planı: bu ay coin başına hedef / alınan / kalan */
   function allocationStatus(state, ymStr) {
     const al = state.settings.allocation || {};
-    const bought = {};
-    for (const t of state.txs) if (t.type === 'buy' && ym(t.date) === ymStr) bought[t.coin] = (bought[t.coin] || 0) + (+t.total) + (+t.fee || 0);
+    const bought = {}, extra = {};
+    const extraIds = new Set(state.contributions.filter(x => x.kind === 'extra' && x.linkTx).map(x => x.linkTx));
+    for (const t of state.txs) if (t.type === 'buy' && ym(t.date) === ymStr) {
+      const box = extraIds.has(t.id) ? extra : bought; // ek parayla yapılan alımlar plana sayılmaz
+      box[t.coin] = (box[t.coin] || 0) + (+t.total) + (+t.fee || 0);
+    }
     const rows = Object.keys(al).filter(k => k !== 'CASH' && al[k] > 0).map(sym => ({ sym, target: +al[sym], bought: bought[sym] || 0, left: Math.max(0, al[sym] - (bought[sym] || 0)) }));
     for (const sym in bought) if (!al[sym]) rows.push({ sym, target: 0, bought: bought[sym], left: 0, extra: true });
     const coinTarget = rows.reduce((a, r) => a + r.target, 0), cashTarget = +al.CASH || 0;
-    return { rows, coinTarget, cashTarget, total: coinTarget + cashTarget, bought: rows.reduce((a, r) => a + r.bought, 0) };
+    return { rows, coinTarget, cashTarget, total: coinTarget + cashTarget, bought: rows.reduce((a, r) => a + r.bought, 0), extra };
   }
 
   /* Coin bazında ay sonu birikim ve ortalama maliyet gelişimi */
