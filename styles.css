@@ -12,7 +12,7 @@ body{min-height:100vh;background:
   radial-gradient(700px 400px at -20% 10%, rgba(217,180,90,.10), transparent 60%), var(--bg)}
 a{color:var(--teal2)}
 button{font:inherit;color:inherit}
-.app{max-width:720px;margin:0 auto;padding:0 14px calc(96px + var(--safe-b))}
+.app{max-width:720px;margin:0 auto;padding:0 14px calc(176px + var(--safe-b))}
 
 /* üst bar */
 .top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:12px 2px 10px;
