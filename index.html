@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03070f">
+<meta name="description" content="CryptoPilot – kripto yatırım takip uygulaması">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>CryptoPilot</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="logo">₿</div><div class="brand">Crypto<span>Pilot</span></div><div class="sp"></div>
+    <button class="iconbtn" id="bell" aria-label="Bildirimler">🔔</button>
+    <button class="iconbtn" id="refresh" aria-label="Fiyatları yenile">↻</button>
+  </header>
+  <main id="view"></main>
+</div>
+<button class="fab" id="fab" aria-label="İşlem ekle">+</button>
+<nav class="nav"><div class="in">
+  <a href="#/panel" data-r="panel"><span class="ic">◈</span>Panel</a>
+  <a href="#/islemler" data-r="islemler"><span class="ic">⇄</span>İşlemler</a>
+  <a href="#/plan" data-r="plan"><span class="ic">◷</span>Plan</a>
+  <a href="#/diger" data-r="diger"><span class="ic">☰</span>Diğer</a>
+</div></nav>
+<div id="print"></div>
+<script src="core.js"></script>
+<script src="xlsx.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
